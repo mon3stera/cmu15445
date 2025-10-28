@@ -44,7 +44,29 @@ ArcReplacer::ArcReplacer(size_t num_frames) : replacer_size_(num_frames) {}
  *
  * @return frame id of the evicted frame, or std::nullopt if cannot evict
  */
-auto ArcReplacer::Evict() -> std::optional<frame_id_t> { return std::nullopt; }
+auto ArcReplacer::Evict() -> std::optional<frame_id_t> {
+  if (!curr_size_) {
+    return std::nullopt;
+  }
+
+  auto first = std::ref(mru_);
+  auto first_ghost = std::ref(mru_ghost_);
+  auto second = std::ref(mfu_);
+  auto second_ghost = std::ref(mfu_ghost_);
+  auto first_ghost_status = ArcStatus::MRU_GHOST;
+  auto second_ghost_status = ArcStatus::MFU_GHOST;
+
+  if (mru_.size() < mru_target_size_) {
+    std::swap(first, second);
+    std::swap(first_ghost, second_ghost);
+    std::swap(first_ghost_status, second_ghost_status);
+  }
+
+  return or_else(
+    [&] { return TryEvict(first, first_ghost, first_ghost_status); },
+    [&] { return TryEvict(second, second_ghost, second_ghost_status); }
+  );
+}
 
 /**
  * TODO(P1): Add implementation
@@ -75,7 +97,50 @@ auto ArcReplacer::Evict() -> std::optional<frame_id_t> { return std::nullopt; }
  * @param access_type type of access that was received. This parameter is only needed for
  * leaderboard tests.
  */
-void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_unused]] AccessType access_type) {}
+void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_unused]] AccessType access_type) {
+  if (const auto it = alive_map_.find(frame_id); it != alive_map_.end()) {
+    // Move the page to the front of MFU.
+    if (auto &status = it->second->arc_status_; status == ArcStatus::MRU) {
+      mru_.remove(frame_id);
+      mfu_.push_front(frame_id);
+      status = ArcStatus::MFU;
+    }
+    return;
+  }
+
+  if (auto it = ghost_map_.find(page_id); it != ghost_map_.end()) {
+    auto status = it->second->arc_status_;
+
+    auto mru_ghost_size = mru_ghost_.size();
+    auto mfu_ghost_size = mfu_ghost_.size();
+
+    int offset = mru_ghost_size >= mfu_ghost_size ? 1 : mfu_ghost_size / mru_ghost_size;
+    auto& src_ghost = mru_ghost_;
+
+    if (status == ArcStatus::MFU_GHOST) {
+      offset = mfu_ghost_size >= mru_ghost_size ? -1 : mru_ghost_size / mfu_ghost_size;
+      src_ghost = mfu_ghost_;
+    }
+
+    mru_target_size_ = static_cast<int>(std::clamp(static_cast<int>(mru_target_size_) + offset, 0, static_cast<int>(replacer_size_)));
+
+    src_ghost.remove(page_id);
+    ghost_map_.erase(page_id);
+    PushFrontTo(mfu_, std::make_shared<FrameStatus>(page_id, frame_id, false, ArcStatus::MFU));
+    return;
+  }
+
+  auto src_ghost = std::optional<std::reference_wrapper<FastList<page_id_t>>>();
+  if (mru_.size() + mru_ghost_.size() == replacer_size_) src_ghost = {mru_ghost_};
+  else if (mru_.size() + mfu_.size() + mru_ghost_.size() + mfu_ghost_.size() == 2 * replacer_size_) src_ghost = {mfu_ghost_};
+
+  if (src_ghost.has_value()) {
+    auto& list = src_ghost.value().get();
+    PopBackFromGhostUnchecked(list);
+  }
+
+  PushFrontTo(mru_, std::make_shared<FrameStatus>(page_id, frame_id, false, ArcStatus::MRU));
+}
 
 /**
  * TODO(P1): Add implementation
@@ -94,7 +159,11 @@ void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_u
  * @param frame_id id of frame whose 'evictable' status will be modified
  * @param set_evictable whether the given frame is evictable or not
  */
-void ArcReplacer::SetEvictable(frame_id_t frame_id, bool set_evictable) {}
+void ArcReplacer::SetEvictable(frame_id_t frame_id, bool set_evictable) {
+  if (set_evictable && !alive_map_[frame_id]->evictable_) ++curr_size_;
+  if (!set_evictable && alive_map_[frame_id]->evictable_) --curr_size_;
+  alive_map_[frame_id]->evictable_ = set_evictable;
+}
 
 /**
  * TODO(P1): Add implementation
@@ -112,7 +181,13 @@ void ArcReplacer::SetEvictable(frame_id_t frame_id, bool set_evictable) {}
  *
  * @param frame_id id of frame to be removed
  */
-void ArcReplacer::Remove(frame_id_t frame_id) {}
+void ArcReplacer::Remove(frame_id_t frame_id) {
+  if (!alive_map_.count(frame_id)) return;
+  alive_map_.erase(frame_id);
+  mru_.remove(frame_id);
+  mfu_.remove(frame_id);
+  --curr_size_;
+}
 
 /**
  * TODO(P1): Add implementation
@@ -121,6 +196,6 @@ void ArcReplacer::Remove(frame_id_t frame_id) {}
  *
  * @return size_t
  */
-auto ArcReplacer::Size() -> size_t { return 0; }
+auto ArcReplacer::Size() -> size_t { return curr_size_; }
 
 }  // namespace bustub

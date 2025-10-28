@@ -12,8 +12,10 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -103,6 +105,21 @@ class CountMinSketch {
   }
 
   /** @todo (student) can add their data structures that support count-min sketch operations */
+  std::vector<std::unique_ptr<std::atomic<uint32_t>[]>> matrix;
+
+  inline auto InitMatrix() -> void {
+    matrix.clear();
+    matrix.reserve(depth_);
+
+    for (size_t d = 0; d < depth_; d++) {
+      auto row = std::make_unique<std::atomic<uint32_t>[]>(width_);
+      for (size_t w = 0; w < width_; w++) {
+        row[w].store(0, std::memory_order_relaxed);
+      }
+      matrix.emplace_back(std::move(row));
+    }
+  }
+
 };
 
 }  // namespace bustub
