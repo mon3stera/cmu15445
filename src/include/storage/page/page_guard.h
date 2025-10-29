@@ -56,6 +56,7 @@ class ReadPageGuard {
   ReadPageGuard(ReadPageGuard &&that) noexcept;
   auto operator=(ReadPageGuard &&that) noexcept -> ReadPageGuard &;
   auto GetPageId() const -> page_id_t;
+  auto GetFrameId() const -> frame_id_t;
   auto GetData() const -> const char *;
   template <class T>
   auto As() const -> const T * {
@@ -157,6 +158,7 @@ class WritePageGuard {
   auto operator=(const WritePageGuard &) -> WritePageGuard & = delete;
   WritePageGuard(WritePageGuard &&that) noexcept;
   auto operator=(WritePageGuard &&that) noexcept -> WritePageGuard &;
+  auto GetFrameId() const -> frame_id_t;
   auto GetPageId() const -> page_id_t;
   auto GetData() const -> const char *;
   template <class T>

@@ -62,7 +62,7 @@ class FrameHeader {
   friend class WritePageGuard;
 
  public:
-  explicit FrameHeader(frame_id_t frame_id);
+  explicit FrameHeader(std::optional<page_id_t> page_id_, frame_id_t frame_id);
 
  private:
   auto GetData() const -> const char *;
@@ -71,6 +71,8 @@ class FrameHeader {
 
   /** @brief The frame ID / index of the frame this header represents. */
   const frame_id_t frame_id_;
+
+  std::optional<page_id_t> page_id_;
 
   /** @brief The readers / writer latch for this frame. */
   std::shared_mutex rwlatch_;
@@ -118,6 +120,8 @@ class BufferPoolManager {
   auto CheckedWritePage(page_id_t page_id, AccessType access_type = AccessType::Unknown)
       -> std::optional<WritePageGuard>;
   auto CheckedReadPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> std::optional<ReadPageGuard>;
+  auto AllocPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> std::optional<std::shared_ptr<FrameHeader>>;
+  auto TryEvictPage() -> std::optional<frame_id_t>;
   auto WritePage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> WritePageGuard;
   auto ReadPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> ReadPageGuard;
   auto FlushPageUnsafe(page_id_t page_id) -> bool;
@@ -171,5 +175,6 @@ class BufferPoolManager {
    * stored inside of it. Additionally, you may also want to implement a helper function that returns either a shared
    * pointer to a `FrameHeader` that already has a page's data stored inside of it, or an index to said `FrameHeader`.
    */
+
 };
 }  // namespace bustub

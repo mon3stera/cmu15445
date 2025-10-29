@@ -57,6 +57,8 @@ class DiskScheduler {
 
   void Schedule(std::vector<DiskRequest> &requests);
 
+  bool BlockRequest(DiskRequest& request);
+
   void StartWorkerThread();
 
   using DiskSchedulerPromise = std::promise<bool>;

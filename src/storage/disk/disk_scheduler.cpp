@@ -18,7 +18,6 @@
 namespace bustub {
 
 DiskScheduler::DiskScheduler(DiskManager *disk_manager) : disk_manager_(disk_manager) {
-  UNIMPLEMENTED("TODO(P1): Add implementation.");
   // Spawn the background thread
   background_thread_.emplace([&] { StartWorkerThread(); });
 }
@@ -38,7 +37,21 @@ DiskScheduler::~DiskScheduler() {
  *
  * @param requests The requests to be scheduled.
  */
-void DiskScheduler::Schedule(std::vector<DiskRequest> &requests) {}
+void DiskScheduler::Schedule(std::vector<DiskRequest> &requests) {
+  for (auto& request : requests) {
+    request_queue_.Put({std::move(request)});
+  }
+}
+
+bool DiskScheduler::BlockRequest(DiskRequest& request) {
+  auto vec = std::vector<DiskRequest>{};
+  auto future = request.callback_.get_future();
+
+  vec.emplace_back(std::move(request));
+  Schedule(vec);
+  return future.get();
+}
+
 
 /**
  * TODO(P1): Add implementation
@@ -48,6 +61,14 @@ void DiskScheduler::Schedule(std::vector<DiskRequest> &requests) {}
  * The background thread needs to process requests while the DiskScheduler exists, i.e., this function should not
  * return until ~DiskScheduler() is called. At that point you need to make sure that the function does return.
  */
-void DiskScheduler::StartWorkerThread() {}
+void DiskScheduler::StartWorkerThread() {
+  for (auto task = request_queue_.Get(); task.has_value(); task = request_queue_.Get()) {
+    auto& req = task.value();
+
+    if (req.is_write_) disk_manager_->WritePage(req.page_id_, req.data_);
+    else disk_manager_->ReadPage(req.page_id_, req.data_);
+    req.callback_.set_value(true);
+  }
+}
 
 }  // namespace bustub
