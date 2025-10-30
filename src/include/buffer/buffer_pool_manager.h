@@ -120,7 +120,8 @@ class BufferPoolManager {
   auto CheckedWritePage(page_id_t page_id, AccessType access_type = AccessType::Unknown)
       -> std::optional<WritePageGuard>;
   auto CheckedReadPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> std::optional<ReadPageGuard>;
-  auto AllocPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> std::optional<std::shared_ptr<FrameHeader>>;
+  auto AllocPage(page_id_t page_id, AccessType access_type = AccessType::Unknown)
+      -> std::optional<std::shared_ptr<FrameHeader>>;
   auto TryEvictPage() -> std::optional<frame_id_t>;
   auto WritePage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> WritePageGuard;
   auto ReadPage(page_id_t page_id, AccessType access_type = AccessType::Unknown) -> ReadPageGuard;
@@ -175,6 +176,5 @@ class BufferPoolManager {
    * stored inside of it. Additionally, you may also want to implement a helper function that returns either a shared
    * pointer to a `FrameHeader` that already has a page's data stored inside of it, or an index to said `FrameHeader`.
    */
-
 };
 }  // namespace bustub

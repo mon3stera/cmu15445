@@ -35,7 +35,11 @@ BPLUSTREE_TYPE::BPlusTree(std::string name, page_id_t header_page_id, BufferPool
  * @return Returns true if this B+ tree has no keys and values.
  */
 FULL_INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::IsEmpty() const -> bool { UNIMPLEMENTED("TODO(P2): Add implementation."); }
+auto BPLUSTREE_TYPE::IsEmpty() const -> bool {
+  auto guard = bpm_->ReadPage(header_page_id_);
+  auto root_page = guard.As<BPlusTreeHeaderPage>();
+  return root_page->root_page_id_ != INVALID_PAGE_ID;
+}
 
 /*****************************************************************************
  * SEARCH
@@ -51,9 +55,39 @@ auto BPLUSTREE_TYPE::IsEmpty() const -> bool { UNIMPLEMENTED("TODO(P2): Add impl
  */
 FULL_INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result) -> bool {
-  UNIMPLEMENTED("TODO(P2): Add implementation.");
   // Declaration of context instance. Using the Context is not necessary but advised.
   Context ctx;
+
+  auto cur_page_guard_opt = TryReadRootPage();
+  if (!cur_page_guard_opt.has_value()) return false;
+
+  auto cur_page_guard = std::move(cur_page_guard_opt.value());
+  auto cur_page = cur_page_guard.template As<BPlusTreePage>();
+
+  while (true) {
+    if (cur_page->IsLeafPage()) {
+      auto leaf_page = cur_page_guard.template As<LeafPage>();
+      auto key_index = leaf_page->LowerBoundKeyIndex(key, comparator_);
+
+      if (key_index < leaf_page->GetSize()) {
+        result->emplace_back(leaf_page->ValueAt(key_index));
+        return true;
+      }
+      return false;
+    }
+
+    auto internal_page = cur_page_guard.template As<InternalPage>();
+    auto key_index = internal_page->LowerBoundKeyIndex(key, comparator_);
+
+    BUSTUB_ASSERT(key_index >= 1, "The key index must not less than 1");
+
+    auto next_page_id = internal_page->LeftPageId(key_index);
+
+    // Latch Crabbing: drop the parent latch.
+    cur_page_guard.Drop();
+    cur_page_guard = bpm_->ReadPage(next_page_id);
+    cur_page = cur_page_guard.template As<BPlusTreePage>();
+  }
 }
 
 /*****************************************************************************
@@ -72,9 +106,53 @@ auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result
  */
 FULL_INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value) -> bool {
-  UNIMPLEMENTED("TODO(P2): Add implementation.");
   // Declaration of context instance. Using the Context is not necessary but advised.
-  Context ctx;
+  auto cur_page_guard_opt = TryWriteRootPage();
+  if (!cur_page_guard_opt.has_value()) {
+    NewRootPage(key, value);
+    return true;
+  }
+
+  auto cur_page_guard = std::move(cur_page_guard_opt.value());
+  auto cur_page = cur_page_guard.template As<BPlusTreePage>();
+
+  // The root node is full, so we must split it and increase tree height by one.
+  if (cur_page->IsFull()) {
+    auto root_page_id = SplitRoot(cur_page_guard);
+    cur_page_guard = bpm_->WritePage(root_page_id);
+    cur_page = cur_page_guard.template As<BPlusTreePage>();
+  }
+
+  while (true) {
+    // If the current page is leaf page, it must have capacity to insert a new key-pair.
+    if (cur_page->IsLeafPage()) {
+      auto leaf_page = cur_page_guard.template AsMut<LeafPage>();
+      return leaf_page->Insert(key, value, comparator_);
+    }
+
+    auto internal_page = cur_page_guard.template AsMut<InternalPage>();
+    auto key_index = internal_page->LowerBoundKeyIndex(key, comparator_);
+
+    BUSTUB_ASSERT(key_index >= 1, "The key index must not be less than 1");
+
+    auto next_page_id = internal_page->LeftPageId(key_index);
+    auto next_page_guard = bpm_->WritePage(next_page_id);
+    auto next_page = next_page_guard.template As<BPlusTreePage>();
+
+    auto split_page_id = -1;
+    if (next_page->IsFull() && next_page->IsLeafPage()) split_page_id = SplitLeaf(cur_page_guard, next_page_guard);
+    if (next_page->IsFull() && !next_page->IsLeafPage()) split_page_id = SplitInternal(cur_page_guard, next_page_guard);
+
+    // If the next page has been split, we should go to the newly split node.
+    next_page_id = split_page_id != -1 ? split_page_id : next_page_id;
+
+    // Latch Crabbing: drop the parent latch.
+    // Important: if there is no split occurred, we will try getting another WritePageGuard of the same next_page_id,
+    // which will cause a deadlock!
+    next_page_guard.Drop();
+    cur_page_guard = bpm_->WritePage(next_page_id);
+    cur_page = cur_page_guard.template As<BPlusTreePage>();
+  }
 }
 
 /*****************************************************************************
@@ -132,7 +210,9 @@ auto BPLUSTREE_TYPE::End() -> INDEXITERATOR_TYPE { UNIMPLEMENTED("TODO(P2): Add 
  * You may want to implement this while implementing Task #3.
  */
 FULL_INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::GetRootPageId() -> page_id_t { UNIMPLEMENTED("TODO(P2): Add implementation."); }
+auto BPLUSTREE_TYPE::GetRootPageId() -> page_id_t {
+  return TryGetRootPageId().value();
+}
 
 template class BPlusTree<GenericKey<4>, RID, GenericComparator<4>>;
 

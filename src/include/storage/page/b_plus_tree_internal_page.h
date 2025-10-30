@@ -64,6 +64,18 @@ class BPlusTreeInternalPage : public BPlusTreePage {
 
   auto ValueAt(int index) const -> ValueType;
 
+  void SetValueAt(int index, const ValueType &value);
+
+  auto LowerBoundKeyIndex(const KeyType &key, KeyComparator &comparator) const -> int;
+
+  auto LeftPageId(int index) const -> page_id_t;
+
+  auto RightPageId(int index) const -> page_id_t;
+
+  auto Insert(KeyType &key, const ValueType &value, KeyComparator &comparator) -> bool;
+
+  auto Split(WritePageGuard &guard) -> KeyType;
+
   /**
    * @brief For test only, return a string representing all keys in
    * this internal page, formatted as "(key1,key2,key3,...)"

@@ -24,7 +24,10 @@ namespace bustub {
  *
  * @param frame_id The frame ID / index of the frame we are creating a header for.
  */
-FrameHeader::FrameHeader(std::optional<page_id_t> page_id, frame_id_t frame_id) : frame_id_(frame_id), page_id_(page_id), data_(BUSTUB_PAGE_SIZE, 0) { Reset(); }
+FrameHeader::FrameHeader(std::optional<page_id_t> page_id, frame_id_t frame_id)
+    : frame_id_(frame_id), page_id_(page_id), data_(BUSTUB_PAGE_SIZE, 0) {
+  Reset();
+}
 
 /**
  * @brief Get a raw const pointer to the frame's data.
@@ -118,7 +121,7 @@ auto BufferPoolManager::Size() const -> size_t { return num_frames_; }
  * @return The page ID of the newly allocated page.
  */
 auto BufferPoolManager::NewPage() -> page_id_t {
-  auto _guard = std::scoped_lock {*bpm_latch_};
+  auto _guard = std::scoped_lock{*bpm_latch_};
 
   auto page_id = next_page_id_.fetch_add(1, std::memory_order_relaxed);
   return page_id;
@@ -147,8 +150,8 @@ auto BufferPoolManager::DeletePage(page_id_t page_id) -> bool {
   if (!page_table_.count(page_id)) return false;
 
   auto frame_id = page_table_[page_id];
-  auto& frame = frames_[frame_id];
-  auto _guard = std::lock_guard {frame->rwlatch_};
+  auto &frame = frames_[frame_id];
+  auto _guard = std::lock_guard{frame->rwlatch_};
 
   if (frame->pin_count_) return false;
 
@@ -199,7 +202,7 @@ auto BufferPoolManager::DeletePage(page_id_t page_id) -> bool {
  * returns `std::nullopt`; otherwise, returns a `WritePageGuard` ensuring exclusive and mutable access to a page's data.
  */
 auto BufferPoolManager::CheckedWritePage(page_id_t page_id, AccessType access_type) -> std::optional<WritePageGuard> {
-  auto guard = std::unique_lock {*bpm_latch_};
+  auto guard = std::unique_lock{*bpm_latch_};
 
   auto page = page_table_.count(page_id) > 0 ? std::optional(frames_[page_table_[page_id]]) : std::nullopt;
   if (!page.has_value()) page = std::optional(AllocPage(page_id, access_type));
@@ -211,7 +214,7 @@ auto BufferPoolManager::CheckedWritePage(page_id_t page_id, AccessType access_ty
   ++frame->pin_count_;
 
   guard.unlock();
-  return WritePageGuard {page_id, frame, replacer_, bpm_latch_, disk_scheduler_};
+  return WritePageGuard{page_id, frame, replacer_, bpm_latch_, disk_scheduler_};
 }
 
 auto BufferPoolManager::TryEvictPage() -> std::optional<frame_id_t> {
@@ -238,7 +241,7 @@ auto BufferPoolManager::AllocPage(page_id_t page_id, AccessType access_type)
   auto unwrap_frame_id = frame_id.value();
   page_table_[page_id] = unwrap_frame_id;
 
-  auto& frame = frames_[unwrap_frame_id];
+  auto &frame = frames_[unwrap_frame_id];
   frame->Reset();
   frame->page_id_ = page_id;
 
@@ -256,7 +259,6 @@ auto BufferPoolManager::AllocPage(page_id_t page_id, AccessType access_type)
 
   return frame;
 }
-
 
 /**
  * @brief Acquires an optional read-locked guard over a page of data. The user can specify an `AccessType` if needed.
@@ -283,7 +285,7 @@ auto BufferPoolManager::AllocPage(page_id_t page_id, AccessType access_type)
  * returns `std::nullopt`; otherwise, returns a `ReadPageGuard` ensuring shared and read-only access to a page's data.
  */
 auto BufferPoolManager::CheckedReadPage(page_id_t page_id, AccessType access_type) -> std::optional<ReadPageGuard> {
-  auto guard = std::unique_lock {*bpm_latch_};
+  auto guard = std::unique_lock{*bpm_latch_};
 
   auto frame = page_table_.count(page_id) > 0 ? std::optional(frames_[page_table_[page_id]]) : std::nullopt;
   if (!frame.has_value()) frame = std::optional(AllocPage(page_id, access_type));
@@ -295,7 +297,7 @@ auto BufferPoolManager::CheckedReadPage(page_id_t page_id, AccessType access_typ
   ++frame_ptr->pin_count_;
 
   guard.unlock();
-  return ReadPageGuard {page_id, frame_ptr, replacer_, bpm_latch_, disk_scheduler_};
+  return ReadPageGuard{page_id, frame_ptr, replacer_, bpm_latch_, disk_scheduler_};
 }
 
 /**
@@ -371,7 +373,7 @@ auto BufferPoolManager::FlushPageUnsafe(page_id_t page_id) -> bool {
   if (!page_table_.count(page_id)) return false;
 
   auto frame_id = page_table_[page_id];
-  auto& frame = frames_[frame_id];
+  auto &frame = frames_[frame_id];
   if (frame->is_dirty_) {
     auto request = DiskRequest{true, frame->GetDataMut(), page_id, disk_scheduler_->CreatePromise()};
     disk_scheduler_->BlockRequest(request);
@@ -420,7 +422,7 @@ auto BufferPoolManager::FlushPage(page_id_t page_id) -> bool {
  * TODO(P1): Add implementation
  */
 void BufferPoolManager::FlushAllPagesUnsafe() {
-  for (auto& [page_id, _] : page_table_) {
+  for (auto &[page_id, _] : page_table_) {
     FlushPageUnsafe(page_id);
   }
 }
@@ -438,7 +440,7 @@ void BufferPoolManager::FlushAllPagesUnsafe() {
  * TODO(P1): Add implementation
  */
 void BufferPoolManager::FlushAllPages() {
-  for (auto & [page_id, _] : page_table_) {
+  for (auto &[page_id, _] : page_table_) {
     FlushPage(page_id);
   }
 }
@@ -468,7 +470,7 @@ void BufferPoolManager::FlushAllPages() {
  * @return std::optional<size_t> The pin count if the page exists; otherwise, `std::nullopt`.
  */
 auto BufferPoolManager::GetPinCount(page_id_t page_id) -> std::optional<size_t> {
-  auto _guard = std::lock_guard {*bpm_latch_};
+  auto _guard = std::lock_guard{*bpm_latch_};
   if (!page_table_.count(page_id)) return std::nullopt;
 
   auto frame_id = page_table_[page_id];

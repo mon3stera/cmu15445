@@ -10,6 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <queue>
 #include <sstream>
 #include <string>
 
@@ -71,6 +72,72 @@ void BPLUSTREE_TYPE::Print(BufferPoolManager *bpm) {
     auto guard = bpm->ReadPage(root_page_id);
     PrintTree(guard.GetPageId(), guard.template As<BPlusTreePage>());
   }
+}
+
+FULL_INDEX_TEMPLATE_ARGUMENTS
+void BPLUSTREE_TYPE::PrintStructure(BufferPoolManager *bpm) {
+  auto root_page_opt = TryGetRootPageId();
+  if (!root_page_opt.has_value()) {
+    std::cout << "(empty)" << std::endl;
+    return;
+  }
+
+  std::queue<std::pair<page_id_t, int>> bfs;
+  bfs.emplace(root_page_opt.value(), 0);
+  int current_level = 0;
+  bool first_in_level = true;
+
+  while (!bfs.empty()) {
+    auto [page_id, level] = bfs.front();
+    bfs.pop();
+
+    if (level != current_level) {
+      std::cout << "\n";
+      current_level = level;
+      first_in_level = true;
+    }
+
+    auto guard = bpm->ReadPage(page_id);
+    auto page = guard.template As<BPlusTreePage>();
+
+    if (!first_in_level) {
+      std::cout << " ";
+    }
+    first_in_level = false;
+
+    if (page->IsLeafPage()) {
+      auto leaf = guard.template As<LeafPage>();
+      std::cout << "(" << guard.GetPageId() << ")[";
+      for (int i = 0; i < leaf->GetSize(); i++) {
+        if (i > 0) {
+          std::cout << ", ";
+        }
+        std::cout << "(" << leaf->KeyAt(i) << ", " << leaf->ValueAt(i) << ")";
+      }
+      std::cout << "](" << leaf->GetNextPageId() << ")";
+    } else {
+      auto internal = guard.template As<InternalPage>();
+      std::cout << "(" << guard.GetPageId() << ")[";
+      bool printed_key = false;
+      for (int i = 1; i < internal->GetSize(); i++) {
+        if (printed_key) {
+          std::cout << ", ";
+        }
+        printed_key = true;
+        std::cout << internal->KeyAt(i);
+      }
+      std::cout << "][";
+      for (int i = 0; i < internal->GetSize(); i++) {
+        if (i > 0) {
+          std::cout << ", ";
+        }
+        std::cout << internal->ValueAt(i);
+        bfs.emplace(internal->ValueAt(i), level + 1);
+      }
+      std::cout << "]";
+    }
+  }
+  std::cout << std::endl;
 }
 
 FULL_INDEX_TEMPLATE_ARGUMENTS

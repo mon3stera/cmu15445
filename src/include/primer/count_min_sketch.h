@@ -119,7 +119,6 @@ class CountMinSketch {
       matrix.emplace_back(std::move(row));
     }
   }
-
 };
 
 }  // namespace bustub

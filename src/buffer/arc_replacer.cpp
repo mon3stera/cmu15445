@@ -45,7 +45,7 @@ ArcReplacer::ArcReplacer(size_t num_frames) : replacer_size_(num_frames) {}
  * @return frame id of the evicted frame, or std::nullopt if cannot evict
  */
 auto ArcReplacer::Evict() -> std::optional<frame_id_t> {
-  auto _guard = std::lock_guard {latch_};
+  auto _guard = std::lock_guard{latch_};
 
   if (!curr_size_) {
     return std::nullopt;
@@ -64,10 +64,8 @@ auto ArcReplacer::Evict() -> std::optional<frame_id_t> {
     std::swap(first_ghost_status, second_ghost_status);
   }
 
-  return or_else(
-    [&] { return TryEvict(first, first_ghost, first_ghost_status); },
-    [&] { return TryEvict(second, second_ghost, second_ghost_status); }
-  );
+  return or_else([&] { return TryEvict(first, first_ghost, first_ghost_status); },
+                 [&] { return TryEvict(second, second_ghost, second_ghost_status); });
 }
 
 /**
@@ -100,7 +98,7 @@ auto ArcReplacer::Evict() -> std::optional<frame_id_t> {
  * leaderboard tests.
  */
 void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_unused]] AccessType access_type) {
-  auto _guard = std::lock_guard {latch_};
+  auto _guard = std::lock_guard{latch_};
 
   if (const auto it = alive_map_.find(frame_id); it != alive_map_.end()) {
     // Move the page to the front of MFU.
@@ -119,14 +117,15 @@ void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_u
     auto mfu_ghost_size = mfu_ghost_.size();
 
     int offset = mru_ghost_size >= mfu_ghost_size ? 1 : mfu_ghost_size / mru_ghost_size;
-    auto& src_ghost = mru_ghost_;
+    auto &src_ghost = mru_ghost_;
 
     if (status == ArcStatus::MFU_GHOST) {
       offset = mfu_ghost_size >= mru_ghost_size ? -1 : mru_ghost_size / mfu_ghost_size;
       src_ghost = mfu_ghost_;
     }
 
-    mru_target_size_ = static_cast<int>(std::clamp(static_cast<int>(mru_target_size_) + offset, 0, static_cast<int>(replacer_size_)));
+    mru_target_size_ =
+        static_cast<int>(std::clamp(static_cast<int>(mru_target_size_) + offset, 0, static_cast<int>(replacer_size_)));
 
     src_ghost.remove(page_id);
     ghost_map_.erase(page_id);
@@ -135,11 +134,13 @@ void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_u
   }
 
   auto src_ghost = std::optional<std::reference_wrapper<FastList<page_id_t>>>();
-  if (mru_.size() + mru_ghost_.size() == replacer_size_) src_ghost = {mru_ghost_};
-  else if (mru_.size() + mfu_.size() + mru_ghost_.size() + mfu_ghost_.size() == 2 * replacer_size_) src_ghost = {mfu_ghost_};
+  if (mru_.size() + mru_ghost_.size() == replacer_size_)
+    src_ghost = {mru_ghost_};
+  else if (mru_.size() + mfu_.size() + mru_ghost_.size() + mfu_ghost_.size() == 2 * replacer_size_)
+    src_ghost = {mfu_ghost_};
 
   if (src_ghost.has_value()) {
-    auto& list = src_ghost.value().get();
+    auto &list = src_ghost.value().get();
     PopBackFromGhostUnchecked(list);
   }
 
@@ -164,7 +165,7 @@ void ArcReplacer::RecordAccess(frame_id_t frame_id, page_id_t page_id, [[maybe_u
  * @param set_evictable whether the given frame is evictable or not
  */
 void ArcReplacer::SetEvictable(frame_id_t frame_id, bool set_evictable) {
-  auto _guard = std::lock_guard {latch_};
+  auto _guard = std::lock_guard{latch_};
 
   if (set_evictable && !alive_map_[frame_id]->evictable_) ++curr_size_;
   if (!set_evictable && alive_map_[frame_id]->evictable_) --curr_size_;
@@ -188,7 +189,7 @@ void ArcReplacer::SetEvictable(frame_id_t frame_id, bool set_evictable) {
  * @param frame_id id of frame to be removed
  */
 void ArcReplacer::Remove(frame_id_t frame_id) {
-  auto _guard = std::lock_guard {latch_};
+  auto _guard = std::lock_guard{latch_};
 
   if (!alive_map_.count(frame_id)) return;
   alive_map_.erase(frame_id);

@@ -67,6 +67,8 @@ class Context {
   std::deque<ReadPageGuard> read_set_;
 
   auto IsRootPage(page_id_t page_id) -> bool { return page_id == root_page_id_; }
+
+  ~Context() { header_page_ = std::nullopt; }
 };
 
 #define BPLUSTREE_TYPE BPlusTree<KeyType, ValueType, KeyComparator, NumTombs>
@@ -105,6 +107,7 @@ class BPlusTree {
   auto Begin(const KeyType &key) -> INDEXITERATOR_TYPE;
 
   void Print(BufferPoolManager *bpm);
+  void PrintStructure(BufferPoolManager *bpm);
 
   void Draw(BufferPoolManager *bpm, const std::filesystem::path &outf);
 
@@ -127,6 +130,102 @@ class BPlusTree {
   void PrintTree(page_id_t page_id, const BPlusTreePage *page);
 
   auto ToPrintableBPlusTree(page_id_t root_id) -> PrintableBPlusTree;
+
+  auto TryGetRootPageId() -> std::optional<page_id_t> {
+    auto guard = bpm_->ReadPage(header_page_id_);
+    auto header = guard.As<BPlusTreeHeaderPage>();
+    if (header->root_page_id_ == INVALID_PAGE_ID) return std::nullopt;
+    return header->root_page_id_;
+  }
+
+  auto TryReadRootPage() -> std::optional<ReadPageGuard> {
+    auto page_id = TryGetRootPageId();
+    if (!page_id.has_value()) return std::nullopt;
+    return bpm_->ReadPage(page_id.value());
+  }
+
+  auto TryWriteRootPage() -> std::optional<WritePageGuard> {
+    auto page_id = TryGetRootPageId();
+    if (!page_id.has_value()) return std::nullopt;
+    return bpm_->WritePage(page_id.value());
+  }
+
+  auto NewPage() -> WritePageGuard {
+    auto page_id = bpm_->NewPage();
+    return bpm_->WritePage(page_id);
+  }
+
+  auto NewInternalPage() -> WritePageGuard {
+    auto page_guard = NewPage();
+
+    auto page_header = page_guard.template AsMut<BPlusTreePage>();
+    page_header->SetPageType(IndexPageType::INTERNAL_PAGE);
+    page_header->SetMaxSize(internal_max_size_);
+    return page_guard;
+  }
+
+  auto NewLeafPage() -> WritePageGuard {
+    auto page_guard = NewPage();
+
+    auto page_header = page_guard.template AsMut<BPlusTreePage>();
+    page_header->SetPageType(IndexPageType::LEAF_PAGE);
+    page_header->SetMaxSize(leaf_max_size_);
+    return page_guard;
+  }
+
+  auto NewRootPage(const KeyType &key, const ValueType &value) {
+    auto header_page_guard = bpm_->WritePage(header_page_id_);
+    auto header = header_page_guard.AsMut<BPlusTreeHeaderPage>();
+
+    auto page_guard = NewLeafPage();
+    auto page = page_guard.template AsMut<LeafPage>();
+    page->Insert(key, value, comparator_);
+
+    header->root_page_id_ = page_guard.GetPageId();
+  }
+
+  auto SplitRoot(WritePageGuard &old_root_guard) -> page_id_t {
+    // Lock the header page because we will modify it.
+    auto header_page_guard = bpm_->WritePage(header_page_id_);
+    auto header = header_page_guard.AsMut<BPlusTreeHeaderPage>();
+
+    auto root_page_guard = NewInternalPage();
+    auto root_page = root_page_guard.template AsMut<InternalPage>();
+
+    auto split_page_id = Split(root_page_guard, old_root_guard);
+
+    root_page->SetValueAt(0, old_root_guard.GetPageId());
+    root_page->SetValueAt(1, split_page_id);
+    // printf("Left child: %d, Right child: %d", old_root_guard.GetPageId(), split_page_id);
+    header->root_page_id_ = root_page_guard.GetPageId();
+    return header->root_page_id_;
+  }
+
+  auto SplitInternal(WritePageGuard &parent_guard, WritePageGuard &child_guard) -> page_id_t {
+    auto split_page = NewInternalPage();
+    auto parent_page = parent_guard.AsMut<InternalPage>();
+
+    auto child_internal_page = child_guard.AsMut<InternalPage>();
+    auto key = child_internal_page->Split(split_page);
+    parent_page->Insert(key, split_page.GetPageId(), comparator_);
+    return split_page.GetPageId();
+  }
+
+  auto SplitLeaf(WritePageGuard &parent_guard, WritePageGuard &child_guard) -> page_id_t {
+    auto split_page = NewLeafPage();
+    auto parent_page = parent_guard.AsMut<InternalPage>();
+
+    auto child_leaf_page = child_guard.AsMut<LeafPage>();
+    auto key = child_leaf_page->Split(split_page);
+    parent_page->Insert(key, split_page.GetPageId(), comparator_);
+    return split_page.GetPageId();
+  }
+
+  auto Split(WritePageGuard &parent_guard, WritePageGuard &child_guard) -> page_id_t {
+    auto child_page = child_guard.AsMut<BPlusTreePage>();
+    if (child_page->IsLeafPage()) return SplitLeaf(parent_guard, child_guard);
+    return SplitInternal(parent_guard, child_guard);
+  }
 
   // member variable
   std::string index_name_;

@@ -58,6 +58,9 @@ class BPlusTreePage {
   void SetSize(int size);
   void ChangeSizeBy(int amount);
 
+  auto IsFull() const -> bool;
+  auto IsEmpty() const -> bool;
+
   auto GetMaxSize() const -> int;
   void SetMaxSize(int max_size);
   auto GetMinSize() const -> int;

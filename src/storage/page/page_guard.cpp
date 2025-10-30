@@ -133,7 +133,6 @@ auto ReadPageGuard::GetFrameId() const -> frame_id_t {
   return frame_->frame_id_;
 }
 
-
 /**
  * @brief Flushes this page's data safely to disk.
  *
@@ -155,7 +154,7 @@ void ReadPageGuard::Flush() {}
 void ReadPageGuard::Drop() {
   if (is_valid_ && frame_ != nullptr) {
     if (frame_->pin_count_.fetch_sub(1, std::memory_order_relaxed) == 1) {
-      auto _guard = std::lock_guard {*bpm_latch_};
+      auto _guard = std::lock_guard{*bpm_latch_};
       if (!frame_->pin_count_.load(std::memory_order_relaxed)) replacer_->SetEvictable(frame_->frame_id_, true);
     }
 
@@ -296,7 +295,6 @@ auto WritePageGuard::GetFrameId() const -> frame_id_t {
   return frame_->frame_id_;
 }
 
-
 /**
  * @brief Flushes this page's data safely to disk.
  *
@@ -329,9 +327,8 @@ void WritePageGuard::Drop() {
   if (is_valid_ && frame_ != nullptr) {
     Flush();
 
-
     if (frame_->pin_count_.fetch_sub(1, std::memory_order_relaxed) == 1) {
-      auto _guard = std::lock_guard {*bpm_latch_};
+      auto _guard = std::lock_guard{*bpm_latch_};
       if (!frame_->pin_count_.load(std::memory_order_relaxed)) replacer_->SetEvictable(frame_->frame_id_, true);
     }
 

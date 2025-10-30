@@ -74,6 +74,14 @@ class BPlusTreeLeafPage : public BPlusTreePage {
   void SetNextPageId(page_id_t next_page_id);
   auto KeyAt(int index) const -> KeyType;
 
+  auto LowerBoundKeyIndex(const KeyType &key, KeyComparator &comparator) const -> int;
+
+  auto ValueAt(int index) const -> ValueType;
+
+  auto Split(WritePageGuard &guard) -> KeyType;
+
+  auto Insert(const KeyType &key, const ValueType &value, KeyComparator &comparator) -> bool;
+
   /**
    * @brief for test only return a string representing all keys in
    * this leaf page formatted as "(tombkey1, tombkey2, ...|key1,key2,key3,...)"

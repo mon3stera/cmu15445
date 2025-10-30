@@ -26,17 +26,17 @@
 
 template <class T>
 class FastList {
-private:
+ private:
   std::list<T> elements;
   std::unordered_map<T, typename std::list<T>::iterator> index;
 
-public:
-  void push_back(const T& value) {
+ public:
+  void push_back(const T &value) {
     elements.push_back(value);
     index[value] = std::prev(elements.end());
   }
 
-  void push_front(const T& value) {
+  void push_front(const T &value) {
     elements.push_front(value);
     index[value] = elements.begin();
   }
@@ -55,28 +55,20 @@ public:
     return front;
   }
 
-  auto remove(const T& value) {
+  auto remove(const T &value) {
     if (auto it = index.find(value); it != index.end()) {
       elements.erase(it->second);
       index.erase(value);
     }
   }
 
-  auto rbegin() {
-    return elements.rbegin();
-  }
+  auto rbegin() { return elements.rbegin(); }
 
-  auto rend() {
-    return elements.rend();
-  }
+  auto rend() { return elements.rend(); }
 
-  auto size() -> size_t {
-    return elements.size();
-  }
+  auto size() -> size_t { return elements.size(); }
 
-  void erase(typename std::list<T>::iterator it) {
-    elements.erase(it);
-  }
+  void erase(typename std::list<T>::iterator it) { elements.erase(it); }
 };
 
 namespace bustub {
@@ -143,10 +135,8 @@ class ArcReplacer {
   std::mutex latch_;
 
   // TODO(student): You can add member variables / functions as you like.
-  auto TryEvict(FastList<frame_id_t>& src, FastList<page_id_t>& dst, ArcStatus status) -> std::optional<frame_id_t> {
-    auto it = std::find_if(src.rbegin(), src.rend(), [&](frame_id_t cur) {
-      return alive_map_[cur]->evictable_;
-    });
+  auto TryEvict(FastList<frame_id_t> &src, FastList<page_id_t> &dst, ArcStatus status) -> std::optional<frame_id_t> {
+    auto it = std::find_if(src.rbegin(), src.rend(), [&](frame_id_t cur) { return alive_map_[cur]->evictable_; });
 
     if (it == src.rend()) {
       return std::nullopt;
@@ -164,13 +154,13 @@ class ArcReplacer {
     return {frame_id};
   }
 
-  auto PopBackFromGhostUnchecked(FastList<page_id_t>& src) -> page_id_t {
+  auto PopBackFromGhostUnchecked(FastList<page_id_t> &src) -> page_id_t {
     auto res = src.pop_back();
     ghost_map_.erase(res);
     return res;
   }
 
-  auto PushFrontTo(FastList<frame_id_t>& dst, std::shared_ptr<FrameStatus> status) {
+  auto PushFrontTo(FastList<frame_id_t> &dst, std::shared_ptr<FrameStatus> status) {
     dst.push_front(status->frame_id_);
     alive_map_[status->frame_id_] = status;
   }
@@ -179,10 +169,9 @@ class ArcReplacer {
 }  // namespace bustub
 
 template <typename F1, typename F2>
-auto or_else(F1&& first_try, F2&& second_try) {
+auto or_else(F1 &&first_try, F2 &&second_try) {
   if (auto result = first_try(); result) {
     return result;
   }
   return second_try();
 }
-

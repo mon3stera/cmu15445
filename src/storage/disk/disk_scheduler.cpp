@@ -38,12 +38,12 @@ DiskScheduler::~DiskScheduler() {
  * @param requests The requests to be scheduled.
  */
 void DiskScheduler::Schedule(std::vector<DiskRequest> &requests) {
-  for (auto& request : requests) {
+  for (auto &request : requests) {
     request_queue_.Put({std::move(request)});
   }
 }
 
-bool DiskScheduler::BlockRequest(DiskRequest& request) {
+bool DiskScheduler::BlockRequest(DiskRequest &request) {
   auto vec = std::vector<DiskRequest>{};
   auto future = request.callback_.get_future();
 
@@ -51,7 +51,6 @@ bool DiskScheduler::BlockRequest(DiskRequest& request) {
   Schedule(vec);
   return future.get();
 }
-
 
 /**
  * TODO(P1): Add implementation
@@ -63,10 +62,12 @@ bool DiskScheduler::BlockRequest(DiskRequest& request) {
  */
 void DiskScheduler::StartWorkerThread() {
   for (auto task = request_queue_.Get(); task.has_value(); task = request_queue_.Get()) {
-    auto& req = task.value();
+    auto &req = task.value();
 
-    if (req.is_write_) disk_manager_->WritePage(req.page_id_, req.data_);
-    else disk_manager_->ReadPage(req.page_id_, req.data_);
+    if (req.is_write_)
+      disk_manager_->WritePage(req.page_id_, req.data_);
+    else
+      disk_manager_->ReadPage(req.page_id_, req.data_);
     req.callback_.set_value(true);
   }
 }
